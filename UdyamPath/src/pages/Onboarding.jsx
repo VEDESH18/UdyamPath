@@ -56,7 +56,8 @@ export default function Onboarding() {
   };
 
   const handleSubmit = () => {
-    updateState({ language: formData.language, idea: formData.idea });
+    // Clear the previous report so the new idea gets analysed
+    updateState({ language: formData.language, idea: formData.idea, validationReport: null });
     updateUser({
       name: formData.name,
       age: formData.age,

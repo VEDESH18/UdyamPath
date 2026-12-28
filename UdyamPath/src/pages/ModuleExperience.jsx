@@ -57,10 +57,11 @@ export default function ModuleExperience() {
         // 2. Gemini Scenario Generation
         const answerHistoryStr = JSON.stringify(state.moduleProgress[mod.id]?.answerHistory || []);
         const prompt = generateScenarioPrompt(
-          state.idea, mod.name, mod.topic, mod.difficulty, selectedArticle, answerHistoryStr
+          state.idea, mod.name, mod.topic, mod.difficulty, selectedArticle, answerHistoryStr, state.language
         );
 
         const generatedScenario = await generateJSON(prompt, 0.9);
+        if (!generatedScenario.questions?.length) throw new Error('Scenario has no questions');
         setScenario(generatedScenario);
 
         // Update unused scenarios
@@ -218,7 +219,7 @@ export default function ModuleExperience() {
 
         {/* LEFT PANEL: MENTOR */}
         <div className="w-full lg:w-[35%] flex flex-col gap-6">
-          <Avatar state="talking" audioUrl={audioUrl} companyName={scenario.companyName} companyInitial={scenario.companyName.charAt(0)} />
+          <Avatar state="talking" audioUrl={audioUrl} companyName={scenario.companyName} companyInitial={scenario.companyName?.charAt(0)} />
         </div>
 
         {/* RIGHT PANEL: CASE STUDY */}

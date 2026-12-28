@@ -21,6 +21,7 @@ export default function ValidationReport() {
 
     if (!state.validationReport && !error) {
       const fetchValidation = async () => {
+        setLoading(true);
         try {
           const prompt = `Analyze this social startup idea for the Indian market.
 Idea: ${state.idea}. Founder city: ${state.user?.city || 'India'}. Stage: ${state.user?.stage || 'Idea'}.
@@ -75,6 +76,7 @@ Return ONLY this JSON:
   }
 
   const report = state.validationReport;
+  if (!report) return null;
 
   const getValidationBadge = (status) => {
     switch(status) {

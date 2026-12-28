@@ -31,11 +31,11 @@ export default function useSarvam() {
           'api-subscription-key': apiKey
         },
         body: JSON.stringify({
-          inputs: [text],
+          text: text.slice(0, 2500), // bulbul:v3 length limit
+          model: 'bulbul:v3',
           target_language_code: langCode,
-          speaker: 'anushka',
-          pace: 1.0,
-          enable_preprocessing: true
+          speaker: 'priya',
+          pace: 1.0
         })
       });
 

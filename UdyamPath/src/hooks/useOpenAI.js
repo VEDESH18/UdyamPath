@@ -1,100 +1,65 @@
 import { useAppContext } from '../context/AppContext';
+import { chatCompletion, parseJSONReply } from '../services/llm';
 
 export default function useOpenAI() {
   const { state } = useAppContext();
   
   const generateJSON = async (promptText, temperature = 0.7) => {
-    try {
-      const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
-      if (!apiKey) throw new Error("OpenAI API key is missing. Add VITE_OPENAI_API_KEY to .env");
-      
-      const languageSuffix = `\nRespond entirely in ${getLanguageName(state.language)}. Return ONLY JSON without any code fences or markdown formatting. Ensure it is perfectly valid JSON.`;
+    const languageSuffix = `\nWrite text values in ${getLanguageName(state.language)}. Keep JSON keys and fixed option values (such as "YES", "mcq") in English. Return ONLY valid JSON without code fences or markdown.`;
 
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini', // Fast and cheap for json tasks, or gpt-4o if preferred
-          messages: [{ role: 'user', content: promptText + languageSuffix }],
-          temperature: temperature,
-          response_format: { type: "json_object" }
-        })
-      });
-
-      if (!res.ok) {
-        throw new Error(`OpenAI API error: ${await res.text()}`);
-      }
-
-      const data = await res.json();
-      const raw = data.choices[0].message.content;
-      
+    // One retry, because a model occasionally returns malformed JSON
+    for (let attempt = 1; ; attempt++) {
       try {
-        return JSON.parse(raw);
-      } catch (e) {
-        // Fallback cleanup if needed (though json_object format guarantees JSON)
-        const clean = raw.replace(/```json/g, '').replace(/```/g, '').trim();
-        return JSON.parse(clean.match(/\\{[\\s\\S]*\\}/)[0]);
+        const res = await chatCompletion({
+          openAIModel: 'gpt-4o-mini',
+          messages: [{ role: 'user', content: promptText + languageSuffix }],
+          temperature,
+          json: true
+        });
+        const data = await res.json();
+        return parseJSONReply(data.choices[0].message.content);
+      } catch (err) {
+        console.error('AI JSON generation error:', err);
+        if (attempt === 2) throw err;
       }
-    } catch (err) {
-      console.error("OpenAI JSON Generation Error:", err);
-      throw err;
     }
   };
 
   const streamText = async (promptText, onChunk) => {
-    try {
-      const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
-      if (!apiKey) throw new Error("OpenAI API key is missing.");
-      
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o', 
-          messages: [{ role: 'user', content: promptText }],
-          temperature: 0.7,
-          stream: true
-        })
-      });
+    const res = await chatCompletion({
+      openAIModel: 'gpt-4o',
+      messages: [{ role: 'user', content: promptText }],
+      temperature: 0.7,
+      stream: true
+    });
 
-      if (!res.ok) {
-        throw new Error(`OpenAI Sync error: ${await res.text()}`);
-      }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let fullText = '';
+    let buffer = '';
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      let fullText = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n');
-        
-        for (const line of lines) {
-           if (line.startsWith('data: ') && line !== 'data: [DONE]') {
-              try {
-                const data = JSON.parse(line.substring(6));
-                const content = data.choices[0]?.delta?.content || "";
-                fullText += content;
-                onChunk(fullText);
-              } catch(e) {}
-           }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep the unfinished line for the next chunk
+
+      for (const line of lines) {
+        if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
+        try {
+          const content = JSON.parse(line.slice(5)).choices[0]?.delta?.content || '';
+          if (!content) continue;
+          fullText += content;
+          onChunk(fullText);
+        } catch (e) {
+          console.warn('Skipped unreadable stream line', e);
         }
       }
-      return fullText;
-    } catch (err) {
-      console.error("OpenAI Streaming Error:", err);
-      throw err;
     }
-  }
+    return fullText;
+  };
 
   return { generateJSON, streamText };
 }

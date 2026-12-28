@@ -1,8 +1,11 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { auth, getUserDoc, syncUserState } from '../utils/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 
 const AppContext = createContext();
+
+// Longest the app waits for the cloud copy before showing the page
+const CLOUD_TIMEOUT_MS = 2500;
 
 const initialModuleProgressEntry = {
   attempts: 0,
@@ -69,6 +72,9 @@ export const AppProvider = ({ children }) => {
   // Track if initial load is done to prevent overwriting cloud data immediately with empty local data
   const [initialHydrationDone, setInitialHydrationDone] = useState(false);
 
+  // Cloud writes stay off until the cloud copy was read, so it can't be overwritten blindly
+  const cloudReady = useRef(false);
+
   // Initialize Firebase Auth listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -76,14 +82,19 @@ export const AppProvider = ({ children }) => {
       setAuthUser(user);
       if (user) {
         // User logged in, fetch their state from Firestore to overwrite local cache
-        try {
-          const cloudData = await getUserDoc(user.uid);
-          if (cloudData) {
-            setState(prev => ({ ...prev, ...cloudData }));
-          }
-        } catch (dbError) {
-          console.error("Firestore DB missing or blocked. Falling back to default:", dbError);
-        }
+        cloudReady.current = false;
+        let timedOut = false;
+        const load = getUserDoc(user.uid)
+          .then(cloudData => {
+            cloudReady.current = true;
+            if (cloudData) {
+              // A late reply must not replace what the user entered meanwhile
+              setState(prev => (timedOut && prev.idea ? prev : { ...prev, ...cloudData }));
+            }
+          })
+          .catch(dbError => console.error("Firestore DB missing or blocked. Using local data:", dbError));
+        await Promise.race([load, new Promise(resolve => setTimeout(resolve, CLOUD_TIMEOUT_MS))]);
+        timedOut = true;
       } else {
         // Logged out, clear state
         setState(prev => ({
@@ -108,7 +119,7 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('udyampath_state', JSON.stringify(state));
 
     // If logged in, sync core persistence fields to Firebase
-    if (authUser) {
+    if (authUser && cloudReady.current) {
       // Throttle/debounce could be implemented here, but we'll run it async for now
       syncUserState(authUser.uid, state).catch(e => console.error("Cloud sync failed:", e));
     }
