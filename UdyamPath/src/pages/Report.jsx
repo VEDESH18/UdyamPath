@@ -12,17 +12,22 @@ export default function Report() {
   const { state, updateState } = useAppContext();
   const navigate = useNavigate();
   const { generateJSON } = useOpenAI();
-  const [loading, setLoading] = useState(true);
-  const [insights, setInsights] = useState(null);
+  // A report already written for this attempt is reused after a refresh
+  const attemptId = state.currentModule?.attemptId;
+  const saved = attemptId && state.report?.attemptId === attemptId ? state.report.insights : null;
+  const [loading, setLoading] = useState(!saved);
+  const [insights, setInsights] = useState(saved);
 
   // Derive score
   const score = state.currentAnswers?.filter(a => a.isCorrect).length || 0;
+  const total = state.currentAnswers?.length || 1;
+  const ratio = score / total;
   
-  const getPerformanceLabel = (s) => {
-    if (s >= 6) return "IIM-Level Thinker 🏆";
-    if (s >= 5) return "Exceptional Founder 💪";
-    if (s >= 4) return "Strong Strategist 📈";
-    if (s >= 3) return "Good Progress 📚";
+  const getPerformanceLabel = (r) => {
+    if (r >= 0.9) return "IIM-Level Thinker 🏆";
+    if (r >= 0.8) return "Exceptional Founder 💪";
+    if (r >= 0.65) return "Strong Strategist 📈";
+    if (r >= 0.5) return "Good Progress 📚";
     return "Just Getting Started 🌱";
   };
 
@@ -31,13 +36,14 @@ export default function Report() {
       navigate('/dashboard');
       return;
     }
+    if (insights) return;
 
     const fetchInsights = async () => {
       try {
         const prompt = `Analyze this founder's performance in an entrepreneurship case study.
 Idea: ${state.idea}
 Module: ${state.currentModule?.name}
-Score: ${score}/6
+Score: ${score}/${total}
 Detailed Answers: ${JSON.stringify(state.currentAnswers)}
 
 Return ONLY JSON:
@@ -56,19 +62,8 @@ Return ONLY JSON:
         const result = await generateJSON(prompt, 0.6);
         setInsights(result);
 
-        // Update global state tracking
         updateState({
-          report: { score, insights: result, generatedAt: new Date().toISOString() },
-          moduleProgress: {
-            ...state.moduleProgress,
-            [state.currentModule.id]: {
-              ...(state.moduleProgress[state.currentModule.id] || {}),
-              attempts: (state.moduleProgress[state.currentModule.id]?.attempts || 0) + 1,
-              lastScore: score,
-              scoreHistory: [...(state.moduleProgress[state.currentModule.id]?.scoreHistory || []), score],
-              masteryLevel: Math.min(100, (state.moduleProgress[state.currentModule.id]?.masteryLevel || 0) + (score > 4 ? 15 : score >= 3 ? 10 : 5))
-            }
-          }
+          report: { attemptId, score, insights: result, generatedAt: new Date().toISOString() }
         });
 
       } catch (err) {
@@ -83,7 +78,7 @@ Return ONLY JSON:
 
   const handleDownloadPDF = () => {
     if (insights && state) {
-       generatePDFReport(state, { score, insights });
+       generatePDFReport(state, { score, total, insights });
     }
   };
 
@@ -96,7 +91,12 @@ Return ONLY JSON:
     );
   }
 
-  if (!insights) return <div className="p-24 text-white text-center">Failed to load report. Check console.</div>;
+  if (!insights) return (
+    <div className="p-24 text-white text-center">
+      <p className="mb-6">Your score of {score}/{total} is saved, but the written report could not be created.</p>
+      <button onClick={() => window.location.reload()} className="btn-primary">Try again</button>
+    </div>
+  );
 
   return (
     <div className="bg-navy min-h-screen pt-24 pb-24 px-6 relative overflow-hidden">
@@ -125,8 +125,8 @@ Return ONLY JSON:
           {/* LEFT COL: SCORE & ACTIONS */}
           <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="flex flex-col gap-8 md:col-span-1">
             <div className="glass-card p-8 flex flex-col items-center justify-center text-center">
-               <ScoreRing score={(score / 6) * 100} label={`${score} / 6`} color="#0f9b58" delay={500} />
-               <h3 className="text-xl font-bold text-white mt-4">{getPerformanceLabel(score)}</h3>
+               <ScoreRing score={Math.round(ratio * 100)} label={`${score} / ${total}`} color="#0f9b58" delay={500} />
+               <h3 className="text-xl font-bold text-white mt-4">{getPerformanceLabel(ratio)}</h3>
                <p className="text-muted mt-2 text-sm">{state.currentModule?.timeSpent ? `You spent ${Math.round(state.currentModule.timeSpent/60)} minutes thinking deeply.` : 'Quick but insightful!'}</p>
             </div>
 

@@ -70,7 +70,7 @@ export const generatePDFReport = (state, reportData) => {
 
     doc.setFontSize(24);
     doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.text(`Score: ${reportData.score}/6`, pageWidth / 2, 180, { align: 'center' });
+    doc.text(`Score: ${reportData.score}/${reportData.total}`, pageWidth / 2, 180, { align: 'center' });
 
     addFooter(1);
 

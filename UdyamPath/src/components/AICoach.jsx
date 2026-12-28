@@ -5,6 +5,7 @@ import { useAppContext } from '../context/AppContext';
 import { chatWithCoach } from '../services/aiService';
 import useOpenAI from '../hooks/useOpenAI';
 import useSarvam from '../hooks/useSarvam';
+import useVoiceInput from '../hooks/useVoiceInput';
 import ReactMarkdown from 'react-markdown';
 
 const LANGUAGES = [
@@ -30,7 +31,6 @@ export default function AICoach() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [isListening, setIsListening] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [selectedImage, setSelectedImage] = useState(null);
   
@@ -38,54 +38,37 @@ export default function AICoach() {
   const fileInputRef = useRef(null);
 
   const scrollRef = useRef(null);
-  const recognitionRef = useRef(null);
   const currentLang = LANGUAGES.find(l => l.code === state.language) || LANGUAGES[0];
 
-  // Implement Speech Recognition (STT)
-  useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = state.language === 'en' ? 'en-IN' : state.language === 'hi' ? 'hi-IN' : state.language === 'te' ? 'te-IN' : 'ta-IN';
+  // Voice input: tap to record, tap again to transcribe
+  const voice = useVoiceInput(
+    { en: 'en-IN', hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' }[state.language] || 'en-IN',
+    text => setInput(prev => (prev.trim() + ' ' + text).trim())
+  );
+  const { isListening } = voice;
 
-      recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        setInput(prev => (prev.trim() + ' ' + transcript).trim());
-        setIsListening(false);
-      };
+  // Only one reply is read at a time
+  const audioRef = useRef(null);
+  const speechIdRef = useRef(0);
 
-      recognition.onerror = (e) => {
-        console.error("Speech detection error:", e);
-        setIsListening(false);
-      };
-      recognition.onend = () => setIsListening(false);
-      recognitionRef.current = recognition;
-    }
-  }, [state.language]);
-
-  const toggleListening = () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-    } else {
-      try {
-        recognitionRef.current?.start();
-        setIsListening(true);
-      } catch (e) {
-        console.error("Speech recognition start failed:", e);
-      }
-    }
+  const stopSpeaking = () => {
+    speechIdRef.current += 1; // also drops voice audio that is still being generated
+    audioRef.current?.pause();
+    audioRef.current = null;
   };
 
-  const speakText = async (text) => {
-    if (!voiceEnabled) return;
+  // Stop when the chat is closed or muted, and while the user is recording
+  useEffect(() => {
+    if (!isOpen || !voiceEnabled || isListening) stopSpeaking();
+  }, [isOpen, voiceEnabled, isListening]);
+  useEffect(() => stopSpeaking, []);
+
+  const speakText = async (text, speechId) => {
     try {
       const audioUrl = await generateSpeech(text);
-      if (audioUrl) {
-        const audio = new Audio(audioUrl);
-        audio.play();
-      }
+      if (!audioUrl || speechId !== speechIdRef.current) return;
+      audioRef.current = new Audio(audioUrl);
+      await audioRef.current.play();
     } catch (err) {
       console.warn("Speech synthesis failed:", err);
     }
@@ -100,7 +83,7 @@ export default function AICoach() {
 
   // Intro message (reset when language changes)
   useEffect(() => {
-    if (isOpen && state.user) {
+    if (isOpen && state.user && messages.length === 0) {
       const langName = currentLang.name;
       setMessages([{
         role: 'ai',
@@ -144,6 +127,8 @@ export default function AICoach() {
     
     if ((!textToSend.trim() && !selectedImage) || isTyping) return;
 
+    stopSpeaking();
+    const speechId = speechIdRef.current;
     setInput('');
     const imageToSend = selectedImage;
     setSelectedImage(null);
@@ -207,12 +192,14 @@ ai:`;
       setIsTyping(false);
       // Auto-speak the AI response
       if (finalResponse && voiceEnabled) {
-        setTimeout(() => speakText(finalResponse), 400);
+        // Skipped if the chat was closed or muted in the meantime
+        setTimeout(() => speechId === speechIdRef.current && speakText(finalResponse, speechId), 400);
       }
     }
   };
 
   const handleLanguageChange = (langCode) => {
+    stopSpeaking();
     updateState({ language: langCode });
     // Clear messages to restart in new language
     setMessages([]);
@@ -332,6 +319,7 @@ ai:`;
 
         {/* Input Area */}
         <div className="p-4 pt-0 bg-[#1a1a2e] pb-6">
+          {voice.error && <p className="text-xs text-accentRed mb-2">{voice.error}</p>}
           <form onSubmit={handleSend} className="relative flex items-center">
             <input 
               type="file" 
@@ -350,8 +338,9 @@ ai:`;
             </button>
             <button
               type="button"
-              onClick={toggleListening}
-              disabled={isTyping}
+              onClick={voice.toggle}
+              disabled={isTyping || voice.isTranscribing}
+              title={isListening ? 'Stop recording' : 'Speak your question'}
               className={`absolute left-10 p-2 rounded-xl transition-all z-10 disabled:opacity-50 ${isListening ? 'text-accentRed bg-accentRed/10 animate-pulse ring-2 ring-accentRed' : 'text-white/50 hover:bg-white/5'}`}
             >
               {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
@@ -360,7 +349,7 @@ ai:`;
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={isListening ? "Listening..." : "Ask anything..."}
+              placeholder={isListening ? "Listening... pause when you finish" : voice.isTranscribing ? "Writing what you said..." : "Ask anything..."}
               className="w-full bg-white/5 border border-white/10 rounded-2xl py-3 pl-20 pr-12 text-white placeholder-white/40 focus:outline-none focus:border-[#FF6B35] focus:ring-1 focus:ring-[#FF6B35] transition-all text-sm"
             />
             <button

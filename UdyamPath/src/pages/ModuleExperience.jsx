@@ -69,11 +69,8 @@ export default function ModuleExperience() {
           scenariosUsed: [...usedUrls, selectedArticle.url]
         });
 
-        setLoadingStep(3); // 🔊 Preparing your mentor...
-
-        // 3. Sarvam TTS
-        const audio = await synthesizeSpeech(generatedScenario.avatarScript);
-        setAudioUrl(audio);
+        // The voice loads in the background so the case study shows at once
+        synthesizeSpeech(generatedScenario.avatarScript).then(setAudioUrl);
 
         setLoadingStep(4); // Done
 
@@ -101,9 +98,27 @@ export default function ModuleExperience() {
 
   const handleScenarioComplete = (finalAnswers) => {
     clearInterval(timerRef.current);
+    // Progress is saved here, once, so it survives a failed report and is not recounted on refresh
+    const id = state.currentModule.id;
+    const before = state.moduleProgress[id] || {};
+    const score = finalAnswers.filter(a => a.isCorrect).length;
+    const total = finalAnswers.length || 1;
+    const ratio = score / total;
+
     updateState({
       currentAnswers: finalAnswers,
-      currentModule: { ...state.currentModule, timeSpent }
+      currentModule: { ...state.currentModule, timeSpent, attemptId: Date.now() },
+      moduleProgress: {
+        ...state.moduleProgress,
+        [id]: {
+          ...before,
+          attempts: (before.attempts || 0) + 1,
+          lastScore: score,
+          lastTotal: total,
+          scoreHistory: [...(before.scoreHistory || []), score],
+          masteryLevel: Math.min(100, (before.masteryLevel || 0) + (ratio >= 0.8 ? 15 : ratio >= 0.5 ? 10 : 5))
+        }
+      }
     });
     navigate('/report');
   };

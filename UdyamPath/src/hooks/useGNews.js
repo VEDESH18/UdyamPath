@@ -23,14 +23,8 @@ export default function useGNews() {
       return data.articles || [];
     } catch (err) {
       console.error("GNews Error:", err);
-      // HARDCODED FALLBACKS as requested in the prompt specification
-      return [
-        { title: "Zepto raises $340M to battle Blinkit", source: {name: "Economic Times"}, url: "https://economictimes.indiatimes.com", publishedAt: new Date().toISOString() },
-        { title: "Dunzo's survival strategy post funding winter", source: {name: "YourStory"}, url: "https://yourstory.com", publishedAt: new Date().toISOString() },
-        { title: "Freshworks hits massive ARR growth in 2024", source: {name: "TechCrunch"}, url: "https://techcrunch.com", publishedAt: new Date().toISOString() },
-        { title: "Zomato completely profitable via Blinkit synergy", source: {name: "MoneyControl"}, url: "https://moneycontrol.com", publishedAt: new Date().toISOString() },
-        { title: "Paytm shifts focus to core payments post RBI action", source: {name: "Mint"}, url: "https://livemint.com", publishedAt: new Date().toISOString() }
-      ].slice(0, max);
+      setError('Could not load news');
+      return []; // never substitute made-up headlines
     } finally {
       setLoading(false);
     }

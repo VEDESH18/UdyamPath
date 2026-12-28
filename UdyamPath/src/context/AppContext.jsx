@@ -32,6 +32,15 @@ const defaultInitialState = {
   lastActiveDate: null
 };
 
+// Counts today's visit: +1 the day after the last one, restarting at 1 after a gap
+function countVisit(saved) {
+  const now = new Date();
+  const last = saved.lastActiveDate ? new Date(saved.lastActiveDate) : null;
+  const days = last ? Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / 86400000) : null;
+  const streak = days === 0 ? saved.streak || 1 : days === 1 ? (saved.streak || 0) + 1 : 1;
+  return { ...saved, streak, lastActiveDate: now.toISOString() };
+}
+
 export const AppProvider = ({ children }) => {
   // 1. Firebase Auth State
   const [authUser, setAuthUser] = useState(null);
@@ -42,22 +51,7 @@ export const AppProvider = ({ children }) => {
     const saved = localStorage.getItem('udyampath_state');
     if (saved) {
       try {
-        const parsed = JSON.parse(saved);
-        // Date diff for streak checking
-        if (parsed.lastActiveDate) {
-          const lastActive = new Date(parsed.lastActiveDate).setHours(0, 0, 0, 0);
-          const today = new Date().setHours(0, 0, 0, 0);
-          const diffDays = Math.round((today - lastActive) / (1000 * 60 * 60 * 24));
-          
-          if (diffDays > 1) {
-             parsed.streak = 0; // Lost streak
-          }
-          parsed.lastActiveDate = new Date().toISOString();
-        } else {
-          parsed.lastActiveDate = new Date().toISOString();
-          parsed.streak = 1;
-        }
-        return parsed;
+        return countVisit(JSON.parse(saved));
       } catch (e) {
         console.error("Error parsing state", e);
       }
@@ -89,7 +83,7 @@ export const AppProvider = ({ children }) => {
             cloudReady.current = true;
             if (cloudData) {
               // A late reply must not replace what the user entered meanwhile
-              setState(prev => (timedOut && prev.idea ? prev : { ...prev, ...cloudData }));
+              setState(prev => (timedOut && prev.idea ? prev : countVisit({ ...prev, ...cloudData })));
             }
           })
           .catch(dbError => console.error("Firestore DB missing or blocked. Using local data:", dbError));

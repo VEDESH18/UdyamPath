@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Flame, LogOut, ChevronDown, BookOpen, Globe } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
+import useIsFounder from '../hooks/useIsFounder';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import { logoutUser } from '../utils/firebase';
@@ -19,6 +20,7 @@ export default function Navbar() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const { state, updateState, resetState } = useAppContext();
   const navigate = useNavigate();
+  const isFounder = useIsFounder();
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -84,6 +86,12 @@ export default function Navbar() {
               )}
             </AnimatePresence>
           </div>
+
+          {isFounder && (
+            <button onClick={() => navigate('/founder')} className="btn-ghost text-sm py-2 px-4">
+              Manage Schemes
+            </button>
+          )}
 
           {state.user ? (
             <>

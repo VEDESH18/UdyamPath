@@ -1,14 +1,16 @@
 import { requireUser } from '../server/http.js';
 import { complete } from '../server/llm.js';
 import { retrieveSchemes, asContext } from '../server/rag.js';
+import { loadSchemes } from '../server/schemes.js';
 
 export default async function handler(req, res) {
   try {
-    if (!(await requireUser(req, res))) return;
+    const idToken = await requireUser(req, res);
+    if (!idToken) return;
     const { idea, stage, language = 'English' } = req.body || {};
     if (typeof idea !== 'string' || !idea) return res.status(400).json({ error: 'Missing idea' });
 
-    const { results, method } = await retrieveSchemes({ query: idea.slice(0, 2000), stage, k: 4 });
+    const { results, method } = await retrieveSchemes({ query: idea.slice(0, 2000), stage, k: 4, schemes: await loadSchemes(idToken) });
 
     // The model only explains the fit; names, amounts and links come from the knowledge base
     let reasons = {};

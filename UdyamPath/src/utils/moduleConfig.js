@@ -43,7 +43,7 @@ CRITICAL RULES:
 4. The 'context' field MUST boldly set the scene (e.g. 'You are sitting across from a VC...')
 5. The 'question' field MUST be dialogue: 'How do you respond?' or 'What do you say?'
 6. The 'impactIfWrong' MUST describe the stakeholder's negative physical reaction (e.g. 'The investor rolls his eyes and closes his notebook.')
-7. 15 questions total, varied types, real branching consequences.
+7. Exactly 10 questions total (3 in stage 1, 4 in stage 2, 3 in stage 3), varied types, real branching consequences.
 
 Return EXACTLY this JSON (no markdown, no code fences):
 {
@@ -90,30 +90,14 @@ Return EXACTLY this JSON (no markdown, no code fences):
       "explanation": "String", "analogy": "String", "branchesTo": null
     },
     {
-      "id": 3, "stage": 1, "type": "mcq",
-      "stakeholder": "String",
-      "context": "String",
-      "question": "How do you respond?",
-      "options": { "A": "String", "B": "String", "C": "String", "D": "String" },
-      "correct": "B", "explanation": "String", "analogy": "String", "impactIfWrong": "String", "branchesTo": null
-    },
-    {
-      "id": 4, "stage": 1, "type": "fillblank",
+      "id": 3, "stage": 1, "type": "fillblank",
       "stakeholder": "String",
       "context": "String",
       "sentence": "String (The stakeholder demands a number or metric: 'We need ___ to approve this.')",
       "answer": "String", "acceptable_answers": ["String", "String"], "explanation": "String", "analogy": "String", "branchesTo": null
     },
     {
-      "id": 5, "stage": 1, "type": "mcq",
-      "stakeholder": "String",
-      "context": "String",
-      "question": "How do you handle this ultimatum?",
-      "options": { "A": "String", "B": "String", "C": "String", "D": "String" },
-      "correct": "C", "explanation": "String", "analogy": "String", "impactIfWrong": "String", "branchesTo": null
-    },
-    {
-      "id": 6, "stage": 2, "type": "mcq",
+      "id": 4, "stage": 2, "type": "mcq",
       "stakeholder": "String",
       "context": "String",
       "question": "What offer do you make them?",
@@ -122,7 +106,7 @@ Return EXACTLY this JSON (no markdown, no code fences):
       "branchesTo": { "ifCorrect": "stage2_expert", "otherwise": "stage2_support" }
     },
     {
-      "id": 7, "stage": 2, "type": "match",
+      "id": 5, "stage": 2, "type": "match",
       "stakeholder": "String (e.g. '📊 Board of Directors')",
       "context": "String",
       "question": "Match your negotiation offers to their corresponding stakeholder demands.",
@@ -135,15 +119,7 @@ Return EXACTLY this JSON (no markdown, no code fences):
       "explanation": "String", "analogy": "String", "branchesTo": null
     },
     {
-      "id": 8, "stage": 2, "type": "mcq",
-      "stakeholder": "String",
-      "context": "String",
-      "question": "How do you defend your model?",
-      "options": { "A": "String", "B": "String", "C": "String", "D": "String" },
-      "correct": "D", "explanation": "String", "analogy": "String", "impactIfWrong": "String", "branchesTo": null
-    },
-    {
-      "id": 9, "stage": 2, "type": "truefalse",
+      "id": 6, "stage": 2, "type": "truefalse",
       "stakeholder": "String",
       "context": "String",
       "statement": "String",
@@ -151,7 +127,7 @@ Return EXACTLY this JSON (no markdown, no code fences):
       "explanation": "String", "analogy": "String", "branchesTo": null
     },
     {
-      "id": 10, "stage": 2, "type": "mcq",
+      "id": 7, "stage": 2, "type": "mcq",
       "stakeholder": "String",
       "context": "String",
       "question": "What do you tell the press?",
@@ -159,14 +135,7 @@ Return EXACTLY this JSON (no markdown, no code fences):
       "correct": "B", "explanation": "String", "analogy": "String", "impactIfWrong": "String", "branchesTo": null
     },
     {
-      "id": 11, "stage": 2, "type": "fillblank",
-      "stakeholder": "String",
-      "context": "String",
-      "sentence": "String",
-      "answer": "String", "acceptable_answers": ["String", "String"], "explanation": "String", "analogy": "String", "branchesTo": null
-    },
-    {
-      "id": 12, "stage": 3, "type": "mcq",
+      "id": 8, "stage": 3, "type": "mcq",
       "stakeholder": "String",
       "context": "String",
       "question": "How do you close the deal?",
@@ -174,21 +143,14 @@ Return EXACTLY this JSON (no markdown, no code fences):
       "correct": "A", "explanation": "String", "analogy": "String", "impactIfWrong": "String", "branchesTo": null
     },
     {
-      "id": 13, "stage": 3, "type": "truefalse",
+      "id": 9, "stage": 3, "type": "truefalse",
       "context": "String",
       "statement": "String — about sustainable growth vs growth at all costs",
       "correct": true,
       "explanation": "String", "analogy": "String", "branchesTo": null
     },
     {
-      "id": 14, "stage": 3, "type": "mcq",
-      "context": "String — a key partnership opportunity appears",
-      "question": "String — how do you evaluate this opportunity",
-      "options": { "A": "String", "B": "String", "C": "String", "D": "String" },
-      "correct": "C", "explanation": "String", "analogy": "String", "impactIfWrong": "String", "branchesTo": null
-    },
-    {
-      "id": 15, "stage": 3, "type": "openended",
+      "id": 10, "stage": 3, "type": "openended",
       "context": "You've lived through the full arc. Now apply your learnings.",
       "question": "Based on how ${article.title.split(' ').slice(0,3).join(' ')} handled this crisis — write YOUR specific 2-step action plan for the next 30 days for your idea: ${idea}",
       "scoringCriteria": "Must be specific to their idea, include at least one real metric or milestone, show learning from the case study",

@@ -12,11 +12,13 @@ export default function OpenEnded({ data, onNext, isLast }) {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [evaluation, setEvaluation] = useState(null);
+  const [failed, setFailed] = useState(false);
 
   const handleSubmit = async () => {
     if (!inputValue.trim() || inputValue.length < 50 || isSubmitted) return;
     
     setIsEvaluating(true);
+    setFailed(false);
     
     try {
       const prompt = `Evaluate this founder's strategic decision.
@@ -34,17 +36,12 @@ Return ONLY JSON:
 }`;
 
       const res = await generateJSON(prompt, 0.5); // Lower temp for evaluation
+      if (typeof res.score !== 'number') throw new Error('No score in reply');
       setEvaluation(res);
       setIsSubmitted(true);
     } catch (err) {
       console.error("Evaluation failed", err);
-      // Fallback
-      setEvaluation({
-         score: 7,
-         strongPoints: "Your strategy shows a clear understanding of your target audience.",
-         whatCouldBeStronger: "Consider adding specific metrics to measure the success of this plan."
-      });
-      setIsSubmitted(true);
+      setFailed(true);
     } finally {
       setIsEvaluating(false);
     }
@@ -87,6 +84,13 @@ Return ONLY JSON:
            </span>
         </div>
       </div>
+
+      {failed && !isEvaluating && (
+        <p className="text-accentRed text-sm text-right mb-3">
+          Your answer could not be checked. Submit again, or{' '}
+          <button onClick={() => onNext(null)} className="underline font-bold">finish without scoring it</button>.
+        </p>
+      )}
 
       {!isSubmitted && (
          <div className="flex justify-end">

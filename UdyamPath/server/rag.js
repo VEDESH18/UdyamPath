@@ -1,9 +1,9 @@
 // Retrieval: rank schemes against the founder's idea and stage.
 // Uses Gemini embeddings when a Gemini key is set, otherwise keyword scoring.
-import { SCHEMES } from './knowledge.js';
+import { mergeSchemes } from './schemes.js';
 import { geminiKey, geminiEmbed } from './llm.js';
 
-let docVectors = null; // cached while the server instance is warm
+const vectorCache = new Map(); // by scheme text, so an edited scheme is embedded again
 
 const docText = s => `${s.name}. ${s.offers} ${s.eligibility} Sectors: ${s.sectors}. Stages: ${s.stages.join(', ')}.`;
 const words = t => (t.toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu) || []).filter(w => !STOP.has(w));
@@ -15,36 +15,42 @@ function cosine(a, b) {
   return dot / (Math.sqrt(na * nb) || 1);
 }
 
-function keywordScores(query) {
+function keywordScores(query, schemes) {
   const q = [...new Set(words(query))];
-  const docs = SCHEMES.map(s => words(docText(s)));
+  const docs = schemes.map(s => words(docText(s)));
   return docs.map(doc => q.reduce((sum, w) => {
     const df = docs.filter(d => d.includes(w)).length;
     return doc.includes(w) ? sum + Math.log(1 + docs.length / df) : sum;
   }, 0) / 10);
 }
 
-async function embeddingScores(query) {
-  docVectors ??= await geminiEmbed(SCHEMES.map(s => `title: ${s.name} | text: ${docText(s)}`));
+async function embeddingScores(query, schemes) {
+  const texts = schemes.map(s => `title: ${s.name} | text: ${docText(s)}`);
+  const missing = texts.filter(t => !vectorCache.has(t));
+  // The embedding API takes at most 100 texts per request
+  for (let i = 0; i < missing.length; i += 100) {
+    const batch = missing.slice(i, i + 100);
+    (await geminiEmbed(batch)).forEach((v, j) => vectorCache.set(batch[j], v));
+  }
   const [q] = await geminiEmbed([`task: search result | query: ${query}`]);
-  return docVectors.map(v => cosine(q, v));
+  return texts.map(t => cosine(q, vectorCache.get(t)));
 }
 
-export async function retrieveSchemes({ query = '', stage, k = 4 }) {
+export async function retrieveSchemes({ query = '', stage, k = 4, schemes = mergeSchemes() }) {
   let scores, method = 'keyword';
   if (geminiKey()) {
     try {
-      scores = await embeddingScores(query);
+      scores = await embeddingScores(query, schemes);
       method = 'embedding';
     } catch (err) {
       console.warn('Embedding search failed, using keywords:', err.message);
     }
   }
-  scores ??= keywordScores(query);
+  scores ??= keywordScores(query, schemes);
 
   // Embedding similarities sit close together, so their stage bonus must be small
   const stageBoost = method === 'embedding' ? 0.02 : 0.15;
-  const results = SCHEMES
+  const results = schemes
     .map((s, i) => ({ ...s, score: scores[i] + (s.stages.includes(stage) ? stageBoost : 0) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, k);

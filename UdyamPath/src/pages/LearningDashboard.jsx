@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAppContext } from '../context/AppContext';
 import ScoreRing from '../components/ScoreRing';
 import StreakBadge from '../components/StreakBadge';
+import ResourcesPanel from '../components/ResourcesPanel';
 import { Lock, Play, Star, Sparkles, TrendingUp, Users, ShieldAlert, Award, RefreshCw, BarChart, Flame } from 'lucide-react';
 
 const coreModules = [
@@ -69,7 +70,8 @@ export default function LearningDashboard() {
 
   return (
     <div className="bg-navy min-h-screen pt-24 pb-24 px-6 relative">
-      <div className="max-w-6xl mx-auto">
+      <div className="max-w-[90rem] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-8 items-start">
+        <div>
         {/* TOP SECTION */}
         <motion.div 
           initial={{ opacity: 0, y: -20 }}
@@ -112,7 +114,7 @@ export default function LearningDashboard() {
           variants={containerVariants}
           initial="hidden"
           animate="show"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-16"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6 mb-16"
         >
           {coreModules.map((mod, idx) => {
              const Icon = mod.icon;
@@ -160,13 +162,16 @@ export default function LearningDashboard() {
                  <div className="flex justify-between items-center text-xs">
                    <span className="text-muted">{modData.masteryLevel}% Mastery</span>
                    {modData.lastScore !== null && (
-                     <span className="text-successGreen font-bold font-mono">{modData.lastScore}/6</span>
+                     <span className="text-successGreen font-bold font-mono">{modData.lastScore}/{modData.lastTotal || 6}</span>
                    )}
                  </div>
                </motion.div>
              )
           })}
         </motion.div>
+        </div>
+
+        <ResourcesPanel inline />
       </div>
 
 

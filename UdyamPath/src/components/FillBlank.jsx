@@ -47,8 +47,7 @@ export default function FillBlank({ data, onNext, isLast }) {
   };
 
   const renderSentence = () => {
-    const parts = data.sentence.split('___');
-    if (parts.length < 2) return <p className="text-xl leading-relaxed">{data.sentence}</p>;
+    const parts = data.sentence.includes('___') ? data.sentence.split('___') : [`${data.sentence} `, ''];
 
     return (
       <form onSubmit={handleSubmit} className="text-xl md:text-2xl leading-relaxed font-inter">

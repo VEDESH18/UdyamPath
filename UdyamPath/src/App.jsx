@@ -8,11 +8,19 @@ import ValidationReport from './pages/ValidationReport';
 import LearningDashboard from './pages/LearningDashboard';
 import ModuleExperience from './pages/ModuleExperience';
 import Report from './pages/Report';
+import FounderSchemes from './pages/FounderSchemes';
 
 // Shared Components
 import Navbar from './components/Navbar';
 import AICoach from './components/AICoach';
 import ResourcesPanel from './components/ResourcesPanel';
+
+// Signed-in only. The page itself checks for the founder role.
+function SignedIn({ children }) {
+  const { authUser, authLoading } = useAppContext();
+  if (authLoading) return <div className="min-h-screen bg-navy" />;
+  return authUser ? children : <Navigate to="/" replace />;
+}
 
 // Protected Route stub
 function ProtectedRoute({ children }) {
@@ -59,6 +67,8 @@ export default function App() {
           <Route path="/dashboard" element={<ProtectedRoute><AppShell><LearningDashboard /></AppShell></ProtectedRoute>} />
           <Route path="/module" element={<ProtectedRoute><AppShell showNav={false}><ModuleExperience /></AppShell></ProtectedRoute>} />
           <Route path="/report" element={<ProtectedRoute><AppShell><Report /></AppShell></ProtectedRoute>} />
+          
+          <Route path="/founder" element={<SignedIn><AppShell><FounderSchemes /></AppShell></SignedIn>} />
           
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -35,7 +35,8 @@ export default function QuestionEngine({ scenario, onComplete }) {
   const isNewStage = currentIdx > 0 && questions[currentIdx]?.stage !== questions[currentIdx - 1]?.stage;
 
   const handleNext = (answerData) => {
-    const newAnswers = [...answers, answerData];
+    // null means the question could not be scored, so it is left out
+    const newAnswers = answerData ? [...answers, answerData] : answers;
     setAnswers(newAnswers);
 
     if (currentIdx < questions.length - 1) {
@@ -204,7 +205,7 @@ export default function QuestionEngine({ scenario, onComplete }) {
           )}
 
           <h2 className="text-xl md:text-2xl font-poppins font-bold text-white mb-6 bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
-            {displayQuestion.question || displayQuestion.statement || displayQuestion.sentence}
+            {displayQuestion.question || displayQuestion.statement}
           </h2>
 
           {renderQuestion()}

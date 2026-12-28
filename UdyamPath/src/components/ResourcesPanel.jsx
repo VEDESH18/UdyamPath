@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
 import { X, Youtube, Newspaper, Building2, ExternalLink, RefreshCw } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import useGNews from '../hooks/useGNews';
 import useOpenAI from '../hooks/useOpenAI';
 import { apiPost } from '../services/llm';
-import { SCHEMES } from '../../server/knowledge';
+import { mergeSchemes } from '../../server/schemes';
+import { getSchemeEdits } from '../services/schemeStore';
 
 // Shown until the backend returns the best matches for the founder's idea
 const toCard = s => ({
@@ -16,7 +18,7 @@ const toCard = s => ({
   why: s.why,
   verified: s.verified
 });
-const STATIC_SCHEMES = SCHEMES.slice(0, 4).map(toCard);
+const STATIC_SCHEMES = mergeSchemes().slice(0, 4).map(toCard);
 
 const VIDEO_TOPICS = [
   { title: '"Zero to One" — How Indian founders found product-market fit', keyword: 'indian startup product market fit 2024' },
@@ -26,12 +28,15 @@ const VIDEO_TOPICS = [
   { title: 'PM Startup India Schemes Explained in 10 Minutes', keyword: 'startup india government schemes explained 2024' },
 ];
 
-export default function ResourcesPanel() {
+// inline: rendered as a column in the page. Otherwise: a floating button that opens a drawer.
+export default function ResourcesPanel({ inline = false }) {
   const { state } = useAppContext();
+  const { pathname } = useLocation();
   const { fetchNews } = useGNews();
   const { generateJSON } = useOpenAI();
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [drawerOpen, setIsOpen] = useState(false);
+  const isOpen = inline || drawerOpen;
   const [activeTab, setActiveTab] = useState('schemes');
 
   const [news, setNews] = useState([]);
@@ -40,6 +45,29 @@ export default function ResourcesPanel() {
   const [schemes, setSchemes] = useState(STATIC_SCHEMES); // default to static
   const [loadingSchemes, setLoadingSchemes] = useState(false);
   const [schemesPersonalized, setSchemesPersonalized] = useState(false);
+
+  const [videos, setVideos] = useState([]);
+  const videosRequested = useRef(false);
+
+  // The founder's latest list, shown until the personalised matches arrive
+  useEffect(() => {
+    if (!isOpen) return;
+    getSchemeEdits()
+      .then(edits => setSchemes(current => (current === STATIC_SCHEMES ? mergeSchemes(edits).slice(0, 4).map(toCard) : current)))
+      .catch(err => console.warn('Could not read scheme edits', err));
+  }, [isOpen]);
+
+  const loadVideos = async () => {
+    if (videosRequested.current || !state.idea) return;
+    videosRequested.current = true;
+    try {
+      const res = await apiPost('videos', { idea: state.idea, stage: state.user?.stage });
+      setVideos((await res.json()).videos || []);
+    } catch (err) {
+      console.warn('Could not load videos', err);
+      videosRequested.current = false;
+    }
+  };
 
   // Load News (lazy on tab open)
   const loadNews = useCallback(async () => {
@@ -61,22 +89,7 @@ export default function ResourcesPanel() {
 
       // 2. Fetch news
       const articles = await fetchNews(term, 8);
-      
-      // If GNews hit rate limits and gave us the hardcoded Zepto fallback, or if it found 0 results, generate dynamic mock news via AI so it stays fully relevant!
-      if (!articles || articles.length === 0 || (articles[0] && articles[0].title.includes("Zepto raises"))) {
-        const fallbackPrompt = `Generate 4 highly realistic and professional news headlines about current business trends in the "${term}" startup industry in India based on actual recent events. Return JSON exactly like: { "articles": [ { "title": "Headline...", "source": { "name": "Tech News India" }, "url": "#" } ] }`;
-        try {
-          const aiFallback = await generateJSON(fallbackPrompt, 0.7);
-          if (aiFallback && aiFallback.articles) {
-            setNews(aiFallback.articles);
-            return; // Exit early, use AI news!
-          }
-        } catch(e) { 
-          console.warn("AI News Fallback failed too");
-        }
-      }
-
-      if (articles && articles.length > 0) setNews(articles);
+      if (articles.length > 0) setNews(articles);
     } catch (e) {
       console.warn('News load failed', e);
     } finally {
@@ -110,44 +123,14 @@ export default function ResourcesPanel() {
   useEffect(() => {
     if (isOpen && activeTab === 'news') loadNews();
     if (isOpen && activeTab === 'schemes') loadPersonalizedSchemes();
+    if (isOpen && activeTab === 'videos') loadVideos();
   }, [isOpen, activeTab]); // eslint-disable-line
 
-  if (!state.user) return null;
+  // The dashboard shows the hub inline, so no floating copy there
+  if (!state.user || (!inline && pathname === '/dashboard')) return null;
 
-  return (
+  const panel = (
     <>
-      {/* Trigger button — bottom-left to avoid conflict with AI Coach (bottom-right) */}
-      {!isOpen && state.idea && (
-        <motion.button
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ delay: 1, type: 'spring' }}
-          onClick={() => setIsOpen(true)}
-          className="fixed bottom-8 left-8 z-40 bg-surface border-2 border-saffron/50 text-white pl-4 pr-5 py-3.5 rounded-full shadow-[0_0_25px_rgba(255,107,53,0.3)] hover:scale-105 hover:border-saffron hover:shadow-[0_0_35px_rgba(255,107,53,0.5)] transition-all font-bold flex items-center gap-2.5 group"
-        >
-          <span className="text-xl">🚀</span>
-          <span className="text-sm">Founder Hub</span>
-        </motion.button>
-      )}
-
-      <AnimatePresence>
-        {isOpen && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setIsOpen(false)}
-              className="fixed inset-0 bg-navy/60 backdrop-blur-sm z-50"
-            />
-
-            {/* Drawer */}
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 220 }}
-              className="fixed right-0 top-0 h-full w-full sm:w-[480px] bg-surface border-l border-white/10 shadow-2xl z-50 flex flex-col"
-            >
               {/* Header */}
               <div className="flex items-center justify-between p-5 border-b border-white/10 bg-navy flex-shrink-0">
                 <div>
@@ -158,12 +141,14 @@ export default function ResourcesPanel() {
                     {schemesPersonalized ? `Curated for: ${state.idea?.slice(0, 40)}...` : 'Your resource centre'}
                   </p>
                 </div>
+                {!inline && (
                 <button
                   onClick={() => setIsOpen(false)}
                   className="text-muted hover:text-white transition-colors bg-white/5 hover:bg-white/10 p-2 rounded-full"
                 >
                   <X className="w-5 h-5" />
                 </button>
+                )}
               </div>
 
               {/* Tabs */}
@@ -249,7 +234,7 @@ export default function ResourcesPanel() {
                     {!loadingNews && news.length === 0 && (
                       <div className="text-center py-10 text-muted">
                         <Newspaper className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                        <p className="text-sm">No recent news found for your industry.</p>
+                        <p className="text-sm">No news could be loaded for your industry right now.</p>
                       </div>
                     )}
                     {news.map((n, i) => (
@@ -274,7 +259,22 @@ export default function ResourcesPanel() {
                 {activeTab === 'videos' && (
                   <div className="space-y-3">
                     <p className="text-xs text-muted mb-3">Curated startup education for Indian founders</p>
-                    {VIDEO_TOPICS.map((v, i) => (
+                    {videos.map(v => (
+                      <a
+                        key={v.id}
+                        href={`https://www.youtube.com/watch?v=${v.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block bg-surface rounded-xl overflow-hidden border border-white/10 hover:border-red-500/50 transition-all"
+                      >
+                        <img src={v.thumbnail} alt="" loading="lazy" className="w-full aspect-video object-cover" />
+                        <div className="p-3">
+                          <p className="font-bold text-white text-xs leading-snug mb-1 line-clamp-2">{v.title}</p>
+                          <p className="text-[10px] text-muted truncate">{v.channel}</p>
+                        </div>
+                      </a>
+                    ))}
+                    {videos.length === 0 && VIDEO_TOPICS.map((v, i) => (
                       <a
                         key={i}
                         href={`https://www.youtube.com/results?search_query=${encodeURIComponent(v.keyword)}`}
@@ -297,6 +297,52 @@ export default function ResourcesPanel() {
                 )}
 
               </div>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <aside className="glass-card overflow-hidden flex flex-col h-[36rem] lg:h-[calc(100vh-12rem)] lg:sticky lg:top-24">
+        {panel}
+      </aside>
+    );
+  }
+
+  return (
+    <>
+      {/* Trigger button — bottom-left to avoid conflict with AI Coach (bottom-right) */}
+      {!isOpen && state.idea && (
+        <motion.button
+          initial={{ scale: 0, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ delay: 1, type: 'spring' }}
+          onClick={() => setIsOpen(true)}
+          className="fixed bottom-8 left-8 z-40 bg-surface border-2 border-saffron/50 text-white pl-4 pr-5 py-3.5 rounded-full shadow-[0_0_25px_rgba(255,107,53,0.3)] hover:scale-105 hover:border-saffron hover:shadow-[0_0_35px_rgba(255,107,53,0.5)] transition-all font-bold flex items-center gap-2.5 group"
+        >
+          <span className="text-xl">🚀</span>
+          <span className="text-sm">Founder Hub</span>
+        </motion.button>
+      )}
+
+      <AnimatePresence>
+        {isOpen && (
+          <>
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => setIsOpen(false)}
+              className="fixed inset-0 bg-navy/60 backdrop-blur-sm z-50"
+            />
+
+            {/* Drawer */}
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 220 }}
+              className="fixed right-0 top-0 h-full w-full sm:w-[480px] bg-surface border-l border-white/10 shadow-2xl z-50 flex flex-col"
+            >
+              {panel}
             </motion.div>
           </>
         )}
