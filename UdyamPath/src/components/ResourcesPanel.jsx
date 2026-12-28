@@ -4,34 +4,19 @@ import { X, Youtube, Newspaper, Building2, ExternalLink, RefreshCw } from 'lucid
 import { useAppContext } from '../context/AppContext';
 import useGNews from '../hooks/useGNews';
 import useOpenAI from '../hooks/useOpenAI';
+import { apiPost } from '../services/llm';
+import { SCHEMES } from '../../server/knowledge';
 
-// Static fallback schemes — always show if AI fails
-const STATIC_SCHEMES = [
-  {
-    name: 'Startup India Seed Fund',
-    whatItOffers: 'Financial assistance up to ₹20 lakhs for proof of concept, prototype development, product trials, and market entry.',
-    eligibility: 'DPIIT-recognized startups incorporated within last 2 years with innovative, scalable tech solutions.',
-    applyLink: 'https://seedfund.startupindia.gov.in/'
-  },
-  {
-    name: 'PM YUVA 2.0',
-    whatItOffers: 'Mentorship + ₹6 lakh stipend over 6 months for young entrepreneurs under a national mentoring program.',
-    eligibility: 'Indian citizens aged 15-29 with a viable business concept. Applications via MyGov portal.',
-    applyLink: 'https://www.mygov.in/group-issue/pm-yuva-2-0/'
-  },
-  {
-    name: 'Atal Innovation Mission (AIM)',
-    whatItOffers: 'Access to Atal Incubation Centres, seed funding, and world-class mentorship across 50+ cities in India.',
-    eligibility: 'Early-stage startups in any sector. Apply via the NITI Aayog AIM portal.',
-    applyLink: 'https://aim.gov.in/'
-  },
-  {
-    name: 'SIDBI SMILE Fund',
-    whatItOffers: 'Soft loans up to ₹1 crore at concessional rates for MSMEs — ideal for product development and working capital.',
-    eligibility: 'MSMEs with at least 3 years of operation or new-age startups with proven unit economics.',
-    applyLink: 'https://sidbi.in/'
-  }
-];
+// Shown until the backend returns the best matches for the founder's idea
+const toCard = s => ({
+  name: s.name,
+  whatItOffers: s.offers,
+  eligibility: s.eligibility,
+  applyLink: s.link,
+  why: s.why,
+  verified: s.verified
+});
+const STATIC_SCHEMES = SCHEMES.slice(0, 4).map(toCard);
 
 const VIDEO_TOPICS = [
   { title: '"Zero to One" — How Indian founders found product-market fit', keyword: 'indian startup product market fit 2024' },
@@ -104,15 +89,14 @@ export default function ResourcesPanel() {
     if (schemesPersonalized || loadingSchemes || !state.idea) return;
     setLoadingSchemes(true);
     try {
-      const prompt = `Given this Indian startup idea: "${state.idea}" and stage: "${state.user?.stage || 'Early Stage'}", select the 4 most relevant Indian government schemes from this list and explain why each fits:
-PM YUVA 2.0, Startup India Seed Fund, iCreate, NSTEDB, Atal Innovation Mission, MSME schemes, CSR Connect, State THub programs, SIDBI, NABARD.
-
-Return as JSON object (not array): { "schemes": [ { "name": "...", "whatItOffers": "1 sentence benefits", "eligibility": "1 sentence eligibility", "applyLink": "https://..." } ] }`;
-
-      const result = await generateJSON(prompt, 0.7);
-      const arr = result?.schemes || (Array.isArray(result) ? result : null);
-      if (arr && arr.length > 0) {
-        setSchemes(arr.slice(0, 4));
+      const res = await apiPost('schemes', {
+        idea: state.idea,
+        stage: state.user?.stage,
+        language: { hi: 'Hindi', te: 'Telugu', ta: 'Tamil' }[state.language] || 'English'
+      });
+      const { schemes: matches } = await res.json();
+      if (matches?.length) {
+        setSchemes(matches.map(toCard));
         setSchemesPersonalized(true);
       }
     } catch (err) {
@@ -121,7 +105,7 @@ Return as JSON object (not array): { "schemes": [ { "name": "...", "whatItOffers
     } finally {
       setLoadingSchemes(false);
     }
-  }, [schemesPersonalized, loadingSchemes, state.idea, state.user, generateJSON]);
+  }, [schemesPersonalized, loadingSchemes, state.idea, state.user, state.language]);
 
   useEffect(() => {
     if (isOpen && activeTab === 'news') loadNews();
@@ -238,6 +222,8 @@ Return as JSON object (not array): { "schemes": [ { "name": "...", "whatItOffers
                         <p className="text-[11px] text-white/40 mb-3 bg-navy/50 px-2 py-1.5 rounded leading-relaxed">
                           <span className="text-saffron font-bold">Eligibility:</span> {scheme.eligibility}
                         </p>
+                        {scheme.why && <p className="text-xs text-white mb-3 leading-relaxed">{scheme.why}</p>}
+                        {!scheme.verified && <p className="text-[11px] text-yellow-500 mb-2">Check current amounts and eligibility on the official page.</p>}
                         <a
                           href={scheme.applyLink}
                           target="_blank"

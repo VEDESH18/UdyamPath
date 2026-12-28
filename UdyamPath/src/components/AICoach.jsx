@@ -195,7 +195,7 @@ ai:`;
           updated[updated.length - 1] = { ...updated[updated.length - 1], content: chunkText };
           return updated;
         });
-      });
+      }, { query: `${state.idea}\n${prompt.slice(prompt.lastIndexOf('user:'))}`, stage: state.user?.stage });
     } catch (err) {
       console.error(err);
       finalResponse = 'My network dropped for a moment. Please try again!';

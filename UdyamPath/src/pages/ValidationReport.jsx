@@ -39,7 +39,7 @@ Return ONLY this JSON:
   "suggestedModules": string[] (top 3 module names most relevant to this idea),
   "firstChallenge": string (most urgent thing this founder needs to learn)
 }`;
-          const result = await generateJSON(prompt, 0.7);
+          const result = await generateJSON(prompt, 0.7, { query: state.idea, stage: state.user?.stage });
           updateState({ validationReport: result });
         } catch (err) {
           setError('Failed to generate validation report. Please try again.');
